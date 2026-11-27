@@ -6,7 +6,10 @@ const {
   fetchCs2MatchesForTeams,
   preserveHistoricalEvents,
   calendarEventsFrom,
+  buildStaticData,
 } = require('../lib/events');
+const f1 = require('../lib/f1');
+const store = require('../lib/store');
 
 test('uses an available CS2 source when another source is rate limited', async (t) => {
   const warnings = [];
@@ -98,4 +101,15 @@ test('includes completed events in the calendar subscription', () => {
     location: undefined,
     reminderMin: 60,
   }]);
+});
+
+test('uses only the configured previous F1 season when the source fails', async (t) => {
+  t.mock.method(store, 'getTrackers', () => [{ id: 'f1', type: 'f1', label: 'F1' }]);
+  t.mock.method(store, 'getF1Year', () => 2026);
+  t.mock.method(f1, 'getSeasonSessions', async () => { throw new Error('F1 API 504'); });
+  t.mock.method(console, 'warn', () => {});
+  const previous = { uid: 'f1-2026-r24-Race', kind: 'f1', inCalendar: true, start: 2000, end: 3000 };
+  const result = await buildStaticData([previous, { ...previous, uid: 'f1-2025-r1-Race', inCalendar: false }]);
+  assert.deepEqual(result.events, [previous]);
+  await assert.rejects(buildStaticData([]), /F1 API 504/);
 });
